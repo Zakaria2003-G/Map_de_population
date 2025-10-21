@@ -23,14 +23,12 @@
   <div id="map"></div>
 
   <script>
-    // 1️⃣ Initialisation de la carte
     const map = L.map('map').setView([31.7, -6.5], 6);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 18,
       attribution: '© OpenStreetMap contributors'
     }).addTo(map);
 
-    // 2️⃣ Panneau d'information
     const info = L.control();
     info.onAdd = function() {
       this._div = L.DomUtil.create('div', 'info');
@@ -54,7 +52,6 @@
     };
     info.addTo(map);
 
-    // 3️⃣ Palette de couleurs
     function getColor(d) {
       return d > 7000000 ? '#00441b' :
              d > 5000000 ? '#1b7837' :
@@ -75,7 +72,6 @@
       };
     }
 
-    // 4️⃣ Interaction
     function highlightFeature(e) {
       const layer = e.target;
       layer.setStyle({
@@ -125,7 +121,6 @@
       });
     }
 
-    // 5️⃣ Chargement du GeoJSON
     fetch('populationregion.geojson')
       .then(res => res.json())
       .then(data => {
@@ -137,7 +132,6 @@
       })
       .catch(err => console.error("Erreur de chargement du GeoJSON :", err));
 
-    // 6️⃣ Légende
     const legend = L.control({position: 'bottomright'});
     legend.onAdd = function() {
       const div = L.DomUtil.create('div', 'info legend');
@@ -157,3 +151,4 @@
   </script>
 </body>
 </html>
+
