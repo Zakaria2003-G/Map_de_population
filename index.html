@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Population — Régions du Maroc</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="leaflet.css">
+  <script src="leaflet.js"></script>
+  <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+
+  <style>
+    html, body { height: 100%; margin: 0; font-family: 'Segoe UI', sans-serif; }
+    #map { height: 100vh; width: 100%; }
+    .info { padding: 8px 12px; background: rgba(255,255,255,0.9); box-shadow: 0 2px 6px rgba(0,0,0,0.3); border-radius: 8px; font-size: 14px; }
+    .info h4 { margin: 0 0 5px; color: #2e3b2e; }
+    .legend { text-align: left; line-height: 18px; color: #555; background: white; padding: 8px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
+    .legend i { width: 18px; height: 18px; float: left; margin-right: 8px; opacity: 0.8; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <script>
+    // 1️⃣ Initialisation de la carte
+    const map = L.map('map').setView([31.7, -6.5], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    // 2️⃣ Panneau d'information
+    const info = L.control();
+    info.onAdd = function() {
+      this._div = L.DomUtil.create('div', 'info');
+      this.update();
+      return this._div;
+    };
+    info.update = function(props) {
+      if (props) {
+        const pop = props[" Populatio"] ?? props.Populatio ?? 0;
+        const area = props.surface_km2 ?? 0;
+        const dens = area > 0 ? (pop / area).toFixed(1) : '–';
+        this._div.innerHTML = `
+          <h4>${props.nom_region}</h4>
+          <small>${props.nom_arabe || ''}</small><br>
+          👥 ${pop.toLocaleString()} hab.<br>
+          📏 ${dens} hab/km²
+        `;
+      } else {
+        this._div.innerHTML = '<h4>Survolez une région</h4>';
+      }
+    };
+    info.addTo(map);
+
+    // 3️⃣ Palette de couleurs
+    function getColor(d) {
+      return d > 7000000 ? '#00441b' :
+             d > 5000000 ? '#1b7837' :
+             d > 3000000 ? '#5aae61' :
+             d > 1500000 ? '#a6dba0' :
+                           '#d9f0d3';
+    }
+
+    function style(feature) {
+      const pop = feature.properties[" Populatio"] ?? feature.properties.Populatio ?? 0;
+      return {
+        weight: 1.5,
+        opacity: 1,
+        color: 'white',
+        dashArray: '2',
+        fillOpacity: 0.85,
+        fillColor: getColor(pop)
+      };
+    }
+
+    // 4️⃣ Interaction
+    function highlightFeature(e) {
+      const layer = e.target;
+      layer.setStyle({
+        weight: 3,
+        color: '#333',
+        fillOpacity: 0.95
+      });
+      layer.bringToFront();
+      info.update(layer.feature.properties);
+    }
+
+    function resetHighlight(e) {
+      geojson.resetStyle(e.target);
+      info.update();
+    }
+
+    function zoomToFeature(e) {
+      const layer = e.target;
+      map.fitBounds(layer.getBounds());
+
+      const props = layer.feature.properties;
+      const pop = props[" Populatio"] ?? props.Populatio ?? 0;
+      const maroc = props[" Marocains"] ?? props.Marocains ?? 0;
+      const etr = props.Etrangers ?? 0;
+      const men = props[" Menages"] ?? props.Menages ?? 0;
+      const area = props.surface_km2 ?? 0;
+      const dens = area > 0 ? (pop / area).toFixed(1) : '–';
+
+      layer.bindPopup(`
+        <div style="font-size:14px;">
+          <b>${props.nom_region}</b><br>
+          <small>${props.nom_arabe || ''}</small><hr>
+          👥 Population : <b>${pop.toLocaleString()}</b><br>
+          🏠 Ménages : <b>${men.toLocaleString()}</b><br>
+          🧍 Marocains : <b>${maroc.toLocaleString()}</b><br>
+          🌍 Étrangers : <b>${etr.toLocaleString()}</b><br>
+          📏 Densité : <b>${dens} hab/km²</b>
+        </div>
+      `).openPopup();
+    }
+
+    function onEachFeature(feature, layer) {
+      layer.on({
+        mouseover: highlightFeature,
+        mouseout: resetHighlight,
+        click: zoomToFeature
+      });
+    }
+
+    // 5️⃣ Chargement du GeoJSON
+    fetch('populationregion.geojson')
+      .then(res => res.json())
+      .then(data => {
+        data.features.forEach(f => {
+          const area = turf.area(f) / 1_000_000; // surface en km²
+          f.properties.surface_km2 = area;
+        });
+        geojson = L.geoJson(data, { style, onEachFeature }).addTo(map);
+      })
+      .catch(err => console.error("Erreur de chargement du GeoJSON :", err));
+
+    // 6️⃣ Légende
+    const legend = L.control({position: 'bottomright'});
+    legend.onAdd = function() {
+      const div = L.DomUtil.create('div', 'info legend');
+      const grades = [0, 1500000, 3000000, 5000000, 7000000];
+      let labels = [];
+      for (let i = 0; i < grades.length; i++) {
+        const from = grades[i];
+        const to = grades[i + 1];
+        labels.push(
+          `<i style="background:${getColor(from + 1)}"></i> ${from.toLocaleString()}${to ? ' – ' + to.toLocaleString() : '+'}`
+        );
+      }
+      div.innerHTML = `<b>Population totale</b><br>${labels.join('<br>')}`;
+      return div;
+    };
+    legend.addTo(map);
+  </script>
+</body>
+</html>
